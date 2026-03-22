@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0a0a0f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Chromatic</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,700;1,9..144,300&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a0a0f;
+      --surface: #13131a;
+      --border: rgba(255,255,255,0.07);
+      --text: #e8e8f0;
+      --muted: #5a5a72;
+      --accent: #c8ff57;
+      --mono: 'DM Mono', monospace;
+      --serif: 'Fraunces', serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      overflow: hidden;
+    }
+
+    /* Grain overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 100;
+      opacity: 0.4;
+    }
+
+    #app {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* ── HEADER ── */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 28px 0 0;
+      flex-shrink: 0;
+    }
+
+    .logo {
+      font-family: var(--serif);
+      font-size: 1.5rem;
+      font-weight: 300;
+      font-style: italic;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .score-badge {
+      font-size: 0.7rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .score-badge span {
+      color: var(--accent);
+      font-weight: 500;
+    }
+
+    /* ── COLOR SWATCH ── */
+    .swatch-section {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 20px;
+    }
+
+    .swatch-wrapper {
+      position: relative;
+    }
+
+    .swatch {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 20px;
+      transition: background-color 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 0 0 1px var(--border), 0 40px 80px rgba(0,0,0,0.6);
+    }
+
+    .swatch.flash-correct {
+      animation: flashCorrect 0.5s ease;
+    }
+    .swatch.flash-wrong {
+      animation: flashWrong 0.5s ease;
+    }
+
+    @keyframes flashCorrect {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.03); box-shadow: 0 0 0 3px var(--accent), 0 40px 80px rgba(0,0,0,0.6); }
+    }
+    @keyframes flashWrong {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+
+    /* ── FEEDBACK OVERLAY ── */
+    .feedback {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      right: 16px;
+      background: rgba(10, 10, 15, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+      pointer-events: none;
+    }
+
+    .feedback.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .feedback-left {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .feedback-label {
+      font-size: 0.62rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .feedback-actual {
+      font-size: 1rem;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+    }
+
+    .feedback-score {
+      font-family: var(--serif);
+      font-size: 2rem;
+      font-weight: 700;
+      font-style: italic;
+    }
+
+    .feedback-score.great { color: var(--accent); }
+    .feedback-score.ok    { color: #ffcc44; }
+    .feedback-score.poor  { color: #ff5566; }
+
+    /* ── INPUT AREA ── */
+    .input-section {
+      flex-shrink: 0;
+      padding-bottom: 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .input-label {
+      font-size: 0.65rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .hex-input-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 4px 4px 4px 20px;
+      transition: border-color 0.2s;
+    }
+
+    .hex-input-row:focus-within {
+      border-color: rgba(255,255,255,0.2);
+    }
+
+    .hash-sign {
+      font-size: 1.2rem;
+      color: var(--muted);
+      font-weight: 300;
+      flex-shrink: 0;
+    }
+
+    .hex-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      font-family: var(--mono);
+      font-size: 1.4rem;
+      font-weight: 400;
+      letter-spacing: 0.12em;
+      color: var(--text);
+      text-transform: uppercase;
+      caret-color: var(--accent);
+      min-width: 0;
+    }
+
+    .hex-input::placeholder {
+      color: var(--muted);
+      opacity: 0.5;
+    }
+
+    /* Live preview dot */
+    .preview-dot {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      flex-shrink: 0;
+      transition: background-color 0.15s;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    /* Submit button */
+    .submit-btn {
+      width: 100%;
+      padding: 18px;
+      background: var(--text);
+      color: var(--bg);
+      border: none;
+      border-radius: 14px;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+
+    .submit-btn:active {
+      transform: scale(0.98);
+    }
+
+    .submit-btn:disabled {
+      background: var(--surface);
+      color: var(--muted);
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* Skip link */
+    .skip-link {
+      text-align: center;
+      font-size: 0.65rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 4px 0 8px;
+      transition: color 0.2s;
+    }
+    .skip-link:hover { color: var(--text); }
+
+    /* ── STREAK BAR ── */
+    .streak-row {
+      display: flex;
+      gap: 5px;
+      padding: 16px 0 6px;
+    }
+
+    .streak-dot {
+      flex: 1;
+      height: 3px;
+      border-radius: 99px;
+      background: var(--surface);
+      transition: background 0.3s;
+    }
+
+    .streak-dot.hit  { background: var(--accent); }
+    .streak-dot.miss { background: #ff5566; }
+
+    /* ── ROUND COUNTER ── */
+    .round-label {
+      text-align: center;
+      font-size: 0.62rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      padding-bottom: 4px;
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo">Chromatic</div>
+    <div> <a href="../index.html">← Menu</a> </div>
+    <div class="score-badge">Score <span id="scoreDisplay">0</span></div>
+  </header>
+
+  <div class="swatch-section">
+    <div class="round-label">Round <span id="roundNum">1</span></div>
+    <div class="swatch-wrapper">
+      <div class="swatch" id="swatch"></div>
+      <div class="feedback" id="feedback">
+        <div class="feedback-left">
+          <div class="feedback-label">Actual color</div>
+          <div class="feedback-actual" id="feedbackActual"></div>
+        </div>
+        <div class="feedback-score" id="feedbackScore"></div>
+      </div>
+    </div>
+    <div class="streak-row" id="streakRow"></div>
+  </div>
+
+  <div class="input-section">
+    <div class="input-label">Your hex guess</div>
+    <div class="hex-input-row">
+      <span class="hash-sign">#</span>
+      <input
+        class="hex-input"
+        id="hexInput"
+        type="text"
+        maxlength="6"
+        placeholder="A3F2C1"
+        autocomplete="off"
+        autocorrect="off"
+        spellcheck="false"
+      />
+      <div class="preview-dot" id="previewDot"></div>
+    </div>
+    <button class="submit-btn" id="submitBtn" disabled>Guess</button>
+    <div class="skip-link" id="skipLink">skip this color →</div>
+  </div>
+</div>
+
+<script>
+  // ── State ──
+  let targetHex = '';
+  let score = 0;
+  let round = 1;
+  const TOTAL_ROUNDS = 10;
+  const history = [];
+  let waitingForNext = false;
+
+  // ── DOM refs ──
+  const swatch       = document.getElementById('swatch');
+  const hexInput     = document.getElementById('hexInput');
+  const previewDot   = document.getElementById('previewDot');
+  const submitBtn    = document.getElementById('submitBtn');
+  const skipLink     = document.getElementById('skipLink');
+  const feedback     = document.getElementById('feedback');
+  const feedbackActual = document.getElementById('feedbackActual');
+  const feedbackScore  = document.getElementById('feedbackScore');
+  const scoreDisplay   = document.getElementById('scoreDisplay');
+  const roundNum       = document.getElementById('roundNum');
+  const streakRow      = document.getElementById('streakRow');
+
+  // ── Helpers ──
+  function randomHex() {
+    return Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0').toUpperCase();
+  }
+
+  function hexToRgb(hex) {
+    const r = parseInt(hex.slice(0,2), 16);
+    const g = parseInt(hex.slice(2,4), 16);
+    const b = parseInt(hex.slice(4,6), 16);
+    return [r, g, b];
+  }
+
+  // Perceptual distance (simplified deltaE-ish using weighted RGB)
+  function colorDistance(hex1, hex2) {
+    const [r1,g1,b1] = hexToRgb(hex1);
+    const [r2,g2,b2] = hexToRgb(hex2);
+    const rMean = (r1 + r2) / 2;
+    const dR = r1 - r2, dG = g1 - g2, dB = b1 - b2;
+    const dist = Math.sqrt(
+      (2 + rMean/256) * dR*dR +
+      4 * dG*dG +
+      (2 + (255-rMean)/256) * dB*dB
+    );
+    // Max possible ~764; normalize to 0-100
+    return Math.round((1 - dist / 764) * 100);
+  }
+
+  function isValidHex(h) {
+    return /^[0-9A-Fa-f]{6}$/.test(h);
+  }
+
+  // ── New round ──
+  function newRound() {
+    waitingForNext = false;
+    targetHex = randomHex();
+    swatch.style.backgroundColor = '#' + targetHex;
+    feedback.classList.remove('visible');
+    hexInput.value = '';
+    hexInput.disabled = false;
+    previewDot.style.backgroundColor = 'var(--surface)';
+    submitBtn.disabled = true;
+    hexInput.focus();
+    roundNum.textContent = round;
+    renderStreak();
+  }
+
+  // ── Render streak dots ──
+  function renderStreak() {
+    streakRow.innerHTML = '';
+    for (let i = 0; i < TOTAL_ROUNDS; i++) {
+      const dot = document.createElement('div');
+      dot.className = 'streak-dot';
+      if (i < history.length) {
+        dot.classList.add(history[i].score >= 70 ? 'hit' : 'miss');
+      }
+      streakRow.appendChild(dot);
+    }
+  }
+
+  // ── Submit guess ──
+  function submitGuess() {
+    if (waitingForNext) { nextRound(); return; }
+    const guess = hexInput.value.toUpperCase();
+    if (!isValidHex(guess)) return;
+
+    const accuracy = colorDistance(guess, targetHex);
+    history.push({ score: accuracy });
+
+    // Score: only count if ≥ 50
+    const points = accuracy >= 50 ? Math.round((accuracy - 50) * 2) : 0;
+    score += points;
+    scoreDisplay.textContent = score;
+
+    // Feedback label
+    let label, cls;
+    if (accuracy >= 85)      { label = `${accuracy}%`; cls = 'great'; }
+    else if (accuracy >= 65) { label = `${accuracy}%`; cls = 'ok'; }
+    else                      { label = `${accuracy}%`; cls = 'poor'; }
+
+    feedbackActual.textContent = '#' + targetHex;
+    feedbackActual.style.color = '#' + targetHex;
+    // Ensure visibility against dark bg via text-shadow
+    feedbackActual.style.textShadow = '0 0 12px rgba(255,255,255,0.2)';
+
+    feedbackScore.textContent = label;
+    feedbackScore.className = 'feedback-score ' + cls;
+    feedback.classList.add('visible');
+
+    // Flash animation on swatch
+    swatch.classList.remove('flash-correct', 'flash-wrong');
+    void swatch.offsetWidth;
+    swatch.classList.add(accuracy >= 65 ? 'flash-correct' : 'flash-wrong');
+
+    hexInput.disabled = true;
+    renderStreak();
+
+    if (round >= TOTAL_ROUNDS) {
+      submitBtn.textContent = 'See Results';
+      waitingForNext = true;
+      submitBtn.disabled = false;
+    } else {
+      submitBtn.textContent = 'Next →';
+      waitingForNext = true;
+      submitBtn.disabled = false;
+    }
+  }
+
+  function nextRound() {
+    if (round >= TOTAL_ROUNDS) {
+      showResults(); return;
+    }
+    round++;
+    swatch.classList.remove('flash-correct', 'flash-wrong');
+    submitBtn.textContent = 'Guess';
+    newRound();
+  }
+
+  // ── End screen ──
+  function showResults() {
+    const avg = Math.round(history.reduce((s,h) => s + h.score, 0) / history.length);
+    const hits = history.filter(h => h.score >= 70).length;
+
+    document.getElementById('app').innerHTML = `
+      <div style="display:flex;flex-direction:column;justify-content:center;align-items:center;height:100%;gap:28px;text-align:center;padding:32px 0;">
+        <div style="font-family:var(--serif);font-size:3.5rem;font-weight:300;font-style:italic;line-height:1">${score}<span style="font-size:1rem;color:var(--muted);font-style:normal"> pts</span></div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <div style="font-size:0.65rem;letter-spacing:0.14em;text-transform:uppercase;color:var(--muted)">Average accuracy</div>
+          <div style="font-size:1.8rem;color:var(--accent);font-weight:500">${avg}%</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <div style="font-size:0.65rem;letter-spacing:0.14em;text-transform:uppercase;color:var(--muted)">Colors nailed (≥70%)</div>
+          <div style="font-size:1.8rem;font-weight:500">${hits} / ${TOTAL_ROUNDS}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:280px">
+          ${history.map(h => `<div style="width:36px;height:36px;border-radius:8px;background:${h.score>=70?'var(--accent)':'#ff5566'};display:flex;align-items:center;justify-content:center;font-size:0.6rem;color:var(--bg);font-weight:500">${h.score}%</div>`).join('')}
+        </div>
+        <button onclick="location.reload()" style="padding:18px 48px;background:var(--text);color:var(--bg);border:none;border-radius:14px;font-family:var(--mono);font-size:0.8rem;letter-spacing:0.14em;text-transform:uppercase;cursor:pointer;margin-top:8px">Play Again</button>
+      </div>
+    `;
+  }
+
+  // ── Input listeners ──
+  hexInput.addEventListener('input', () => {
+    const val = hexInput.value.replace(/[^0-9a-fA-F]/g, '');
+    hexInput.value = val;
+    if (val.length === 6) {
+      previewDot.style.backgroundColor = '#' + val;
+      submitBtn.disabled = false;
+    } else {
+      previewDot.style.backgroundColor = val.length >= 3
+        ? '#' + val.padEnd(6, '0')
+        : 'var(--surface)';
+      submitBtn.disabled = true;
+    }
+  });
+
+  hexInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      if (waitingForNext) nextRound();
+      else if (!submitBtn.disabled) submitGuess();
+    }
+  });
+
+  submitBtn.addEventListener('click', () => {
+    if (waitingForNext) nextRound();
+    else submitGuess();
+  });
+
+  skipLink.addEventListener('click', () => {
+    if (waitingForNext) { nextRound(); return; }
+    history.push({ score: 0 });
+    renderStreak();
+    if (round >= TOTAL_ROUNDS) { showResults(); return; }
+    round++;
+    swatch.classList.remove('flash-correct', 'flash-wrong');
+    newRound();
+  });
+
+  // ── Register service worker ──
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
+
+  // ── Start ──
+  newRound();
+</script>
+</body>
+</html>
